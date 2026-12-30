@@ -58,26 +58,26 @@ Estimaciones en **días efectivos** (1 día = ~6 h de foco). A tiempo parcial, m
 
 ### Fase 0 — Fundaciones (1–2 días)
 
-- [ ] Scaffold Nuxt 4 + Nuxt UI v4 (`ssr: false`, preset `node-server`), Pinia, ESLint, Vitest, Playwright.
-- [ ] Layout de app: sidebar de PRs + panel principal con tabs; tema claro/oscuro; `UKbd`, toasts.
-- [ ] `bin/pr-tour.mjs`: flags (`--port`, `--no-open`, `--agent`, `--model`, `--version`), preflight
+- [x] Scaffold Nuxt 4 + Nuxt UI v4 (`ssr: false`, preset `node-server`), Pinia, ESLint, Vitest, Playwright.
+- [x] Layout de app: sidebar de PRs + panel principal con tabs; tema claro/oscuro; `UKbd`, toasts.
+- [x] `bin/pr-tour.mjs`: flags (`--port`, `--no-open`, `--agent`, `--model`, `--version`), preflight
       (`gh --version`, `gh auth status`, detectar `opencode` y su sesión), abrir navegador, lanzar `.output`.
-- [ ] `server/utils/`: `runCli`, `gh.ts`, `git.ts`, estructura de `shared/schema.ts` (Zod).
-- [ ] Config de tests: Vitest (unit), `@nuxt/test-utils` (API), Playwright esqueleto, CI mínimo.
+- [x] `server/utils/`: `runCli`, `gh.ts`, `git.ts`, estructura de `shared/schema.ts` (Zod).
+- [x] Config de tests: Vitest (unit), `@nuxt/test-utils` (API), Playwright esqueleto, CI mínimo.
 
 **Hecho cuando:** `node bin/pr-tour.mjs --no-open` sirve la SPA en 4317 y muestra OK/error del preflight.
 
 ### Fase 1 — Leer la PR y pintar el diff (3–4 días)
 
-- [ ] `gh.ts`: wrapper con mapeo de errores (no autenticado, rate limit, 404) y timeout.
-- [ ] `GET /api/prs`: `gh pr list --search "review-requested:@me"` + abrir por URL/número pegado.
-- [ ] `GET /api/pr/[n]`: `gh pr view --json …` + GraphQL `reviewThreads` + checks + commits.
-- [ ] `git.ts`: clon bare en caché (`--filter=blob:none`), fetch de `refs/pull/N/head`, worktree
+- [x] `gh.ts`: wrapper con mapeo de errores (no autenticado, rate limit, 404) y timeout.
+- [x] `GET /api/prs`: `gh pr list --search "review-requested:@me"` + abrir por URL/número pegado.
+- [x] `GET /api/pr/[n]`: `gh pr view --json …` + GraphQL `reviewThreads` + checks + commits.
+- [x] `git.ts`: clon bare en caché (`--filter=blob:none`), fetch de `refs/pull/N/head`, worktree
       temporal, `merge-base`, diff unificado; limpieza de worktree y barrido de huérfanos al arrancar.
-- [ ] Parseo del diff (archivos, hunks, líneas old/new, binarios, renombrados, borrados).
-- [ ] UI: lista de PRs; página de PR con cabecera (título, autor, estado, checks, ramas);
+- [x] Parseo del diff (archivos, hunks, líneas old/new, binarios, renombrados, borrados).
+- [x] UI: lista de PRs; página de PR con cabecera (título, autor, estado, checks, ramas);
       pestaña Archivos con árbol + diff renderizado + hilos existentes en solo lectura.
-- [ ] Tests: unitarios de parseo y `git` con repo fixture real; API con stub de `gh`.
+- [x] Tests: unitarios de parseo y `git` con repo fixture real; API con stub de `gh`.
 
 **Hecho cuando:** abro una PR real, veo sus archivos, el diff y los comentarios existentes, sin tocar mi worktree.
 

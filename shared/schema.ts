@@ -165,3 +165,130 @@ export const guideSchema = z.object({
   flow: flowSchema.optional()
 })
 export type Guide = z.infer<typeof guideSchema>
+
+/* -------------------------------------------------------------------------- */
+/*  Diff                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export const diffLineTypeSchema = z.enum(['context', 'add', 'del'])
+export type DiffLineType = z.infer<typeof diffLineTypeSchema>
+
+export const diffLineSchema = z.object({
+  type: diffLineTypeSchema,
+  content: z.string(),
+  oldLine: z.number().int().positive().optional(),
+  newLine: z.number().int().positive().optional()
+})
+export type DiffLine = z.infer<typeof diffLineSchema>
+
+export const diffHunkSchema = z.object({
+  header: z.string(),
+  oldStart: z.number().int().nonnegative(),
+  oldLines: z.number().int().nonnegative(),
+  newStart: z.number().int().nonnegative(),
+  newLines: z.number().int().nonnegative(),
+  section: z.string().optional(),
+  lines: z.array(diffLineSchema)
+})
+export type DiffHunk = z.infer<typeof diffHunkSchema>
+
+export const diffFileStatusSchema = z.enum(['added', 'deleted', 'modified', 'renamed', 'copied'])
+export type DiffFileStatus = z.infer<typeof diffFileStatusSchema>
+
+export const diffFileSchema = z.object({
+  path: z.string().min(1),
+  oldPath: z.string().nullable(),
+  newPath: z.string().nullable(),
+  status: diffFileStatusSchema,
+  binary: z.boolean().default(false),
+  oldMode: z.string().optional(),
+  newMode: z.string().optional(),
+  language: z.string().optional(),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  hunks: z.array(diffHunkSchema)
+})
+export type DiffFile = z.infer<typeof diffFileSchema>
+
+export const diffSchema = z.object({
+  files: z.array(diffFileSchema),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  changedFiles: z.number().int().nonnegative()
+})
+export type Diff = z.infer<typeof diffSchema>
+
+/* -------------------------------------------------------------------------- */
+/*  PR: hilos, checks, commits y detalle                                      */
+/* -------------------------------------------------------------------------- */
+
+export const reviewCommentSchema = z.object({
+  id: z.string(),
+  databaseId: z.number().int().optional(),
+  author: z.object({
+    login: z.string(),
+    avatarUrl: z.string().url().optional()
+  }),
+  body: z.string(),
+  createdAt: z.string(),
+  url: z.string().optional()
+})
+export type ReviewComment = z.infer<typeof reviewCommentSchema>
+
+export const reviewThreadSchema = z.object({
+  id: z.string(),
+  isResolved: z.boolean(),
+  isOutdated: z.boolean(),
+  path: z.string().min(1),
+  line: z.number().int().positive().nullable().optional(),
+  originalLine: z.number().int().positive().nullable().optional(),
+  startLine: z.number().int().positive().nullable().optional(),
+  side: z.enum(['LEFT', 'RIGHT']).optional(),
+  comments: z.array(reviewCommentSchema)
+})
+export type ReviewThread = z.infer<typeof reviewThreadSchema>
+
+export const ciCheckStatusSchema = z.enum(['success', 'failure', 'pending', 'neutral', 'skipped', 'cancelled'])
+export type CiCheckStatus = z.infer<typeof ciCheckStatusSchema>
+
+export const ciCheckSchema = z.object({
+  name: z.string(),
+  status: ciCheckStatusSchema,
+  description: z.string().optional(),
+  url: z.string().optional(),
+  workflow: z.string().optional()
+})
+export type CiCheck = z.infer<typeof ciCheckSchema>
+
+export const commitSchema = z.object({
+  oid: z.string(),
+  message: z.string(),
+  authoredAt: z.string().optional(),
+  authorLogin: z.string().optional(),
+  authorName: z.string().optional()
+})
+export type Commit = z.infer<typeof commitSchema>
+
+export const prDetailMetaSchema = prSummarySchema.extend({
+  state: z.string().default('OPEN'),
+  url: z.string().default(''),
+  body: z.string().default(''),
+  reviewDecision: z.string().optional()
+})
+export type PrDetailMeta = z.infer<typeof prDetailMetaSchema>
+
+export const prDetailSchema = z.object({
+  pr: prDetailMetaSchema,
+  headSha: z.string().min(7),
+  baseSha: z.string().min(7),
+  diff: diffSchema,
+  threads: z.array(reviewThreadSchema),
+  checks: z.array(ciCheckSchema),
+  commits: z.array(commitSchema)
+})
+export type PrDetail = z.infer<typeof prDetailSchema>
+
+export const prListResultSchema = z.object({
+  prs: z.array(prSummarySchema)
+})
+export type PrListResult = z.infer<typeof prListResultSchema>
