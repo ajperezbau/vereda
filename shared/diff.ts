@@ -190,6 +190,38 @@ function parseHunk(lines: string[], start: number): { hunk: DiffHunk, next: numb
   }
 }
 
+export interface ExcerptLine {
+  type: DiffLine['type']
+  content: string
+  oldLine?: number
+  newLine?: number
+}
+
+/**
+ * Extrae de un archivo del diff las líneas visibles de un extracto (por lado y
+ * rango inclusivo). Devuelve [] si el rango no cae en ningún hunk.
+ */
+export function extractExcerptLines(
+  file: DiffFile,
+  range: { side: 'old' | 'new', start: number, end: number }
+): ExcerptLine[] {
+  for (const hunk of file.hunks) {
+    const lines = hunk.lines
+      .filter((line) => {
+        const number = range.side === 'old' ? line.oldLine : line.newLine
+        return number !== undefined && number >= range.start && number <= range.end
+      })
+      .map(line => ({
+        type: line.type,
+        content: line.content,
+        ...(line.oldLine !== undefined ? { oldLine: line.oldLine } : {}),
+        ...(line.newLine !== undefined ? { newLine: line.newLine } : {})
+      }))
+    if (lines.length > 0) return lines
+  }
+  return []
+}
+
 export function parseUnifiedDiff(raw: string): Diff {
   const lines = raw.split('\n')
   const files: DiffFile[] = []

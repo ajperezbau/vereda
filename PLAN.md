@@ -83,31 +83,31 @@ Estimaciones en **días efectivos** (1 día = ~6 h de foco). A tiempo parcial, m
 
 ### Fase 2 — Guía con OpenCode y tour (4–5 días)
 
-- [ ] Interfaz `Harness` + `opencode.ts`: `opencode run --format json --archived --standalone`
+- [x] Interfaz `Harness` + `opencode.ts`: `opencode run --format json --archived --standalone`
       (servidor privado que muere con el proceso y sesiones archivadas para no ensuciar el historial),
       `--model provider/model#variant` opcional, timeout 15 min, `AbortSignal`, parseo del stream JSON
       a eventos de progreso + texto final, spawn cross-platform. Objetivo inicial: OpenCode 2.x
       (probado con v2.7); comprobar versión en el preflight y avisar si no es compatible.
-- [ ] Solo lectura **sin `--auto`**: reglas de permisos (permitir lectura/búsqueda; denegar edición,
+- [x] Solo lectura **sin `--auto`**: reglas de permisos (permitir lectura/búsqueda; denegar edición,
       shell y red; nombres exactos a confirmar con la versión instalada) pasadas por
       `OPENCODE_CONFIG_CONTENT` o la config del agente, verificando que se fusionan con la config del
       usuario sin romper su modelo/proveedor. Test que comprueba que un prompt que intenta escribir o
       ejecutar shell no lo consigue.
-- [ ] `shared/schema.ts`: `Guide` con `stops[]` (title, summary, attention, excerpts, files, notes,
+- [x] `shared/schema.ts`: `Guide` con `stops[]` (title, summary, attention, excerpts, files, notes,
       questions), `tests[]` reservado para la fase 2b y `flow?` para la fase 6; `headSha`, `model`,
       `generatedAt`.
-- [ ] `prompt.ts`: construir prompt (inspirado en el de T3 Code, licencia MIT) pidiendo paradas
+- [x] `prompt.ts`: construir prompt (inspirado en el de T3 Code, licencia MIT) pidiendo paradas
       ordenadas, cobertura de todos los archivos, extractos de 3–25 líneas dentro de un hunk, notas
       ancladas y preguntas. Escribir `.pr-tour/prompt.md`, `diff.patch`, `context.md` en el worktree.
-- [ ] `guide.ts`: extraer JSON, validar con Zod, **normalizar contra el diff** (rutas existentes,
+- [x] `guide.ts`: extraer JSON, validar con Zod, **normalizar contra el diff** (rutas existentes,
       líneas dentro de hunk, rangos válidos), reintento único si no parsea, errores claros.
-- [ ] `POST /api/pr/[n]/guide` (SSE: fases, líneas de progreso, resultado) y borrado del worktree al acabar.
-- [ ] UI pestaña **Guía**: botón *Escribir guía*, estados (generando/error/lista/desactualizada por
+- [x] `POST /api/pr/[n]/guide` (SSE: fases, líneas de progreso, resultado) y borrado del worktree al acabar.
+- [x] UI pestaña **Guía**: botón *Escribir guía*, estados (generando/error/lista/desactualizada por
       `headSha`), parada con resumen, aviso de atención, extractos con diff, notas, archivos “también
       en esta parada”, preguntas; rail de paradas; *abrir archivo* salta a Archivos.
-- [ ] Teclado: `→`/`J` y `←`/`K` (ignorado en inputs y con modificadores); persistir posición y
+- [x] Teclado: `→`/`J` y `←`/`K` (ignorado en inputs y con modificadores); persistir posición y
       paradas vistas en IndexedDB.
-- [ ] Tests: unitarios de prompt/validación/normalización; integración con stub de `opencode`
+- [x] Tests: unitarios de prompt/validación/normalización; integración con stub de `opencode`
       (feliz, JSON inválido, timeout, exit 1, streaming); componente `GuideTour` con teclado.
 
 **Hecho cuando:** con `opencode` real, una PR de ejemplo produce una guía válida, el tour se navega

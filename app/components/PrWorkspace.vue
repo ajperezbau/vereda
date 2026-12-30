@@ -18,6 +18,11 @@ watch(files, (list) => {
   }
 }, { immediate: true })
 
+function openFile(path: string) {
+  selectedPath.value = path
+  activeTab.value = 'files'
+}
+
 const tabs = [
   { label: 'Guía', icon: 'i-lucide-map', value: 'guide', slot: 'guide' },
   { label: 'Archivos', icon: 'i-lucide-files', value: 'files', slot: 'files' },
@@ -129,20 +134,10 @@ const stateColor = computed(() => {
       }"
     >
       <template #guide>
-        <div class="grid h-full place-items-center overflow-y-auto px-6 py-16 text-center">
-          <div class="max-w-sm">
-            <UIcon
-              name="i-lucide-map"
-              class="size-7 text-dimmed"
-            />
-            <p class="mt-3 text-sm font-medium text-toned">
-              Todavía no hay guía para esta PR
-            </p>
-            <p class="mt-1 text-xs text-balance text-muted">
-              La generación con OpenCode llega en la fase 2. Aquí verás las paradas, extractos, notas y preguntas.
-            </p>
-          </div>
-        </div>
+        <GuideTab
+          :detail="detail"
+          @open-file="openFile"
+        />
       </template>
 
       <template #files>

@@ -58,6 +58,18 @@ describe('runCli', () => {
     expect(Date.now() - started).toBeLessThan(3000)
   })
 
+  it('cancela el proceso con AbortSignal', async () => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 100)
+    const started = Date.now()
+    const error = await runCli(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {
+      signal: controller.signal
+    }).then(() => null, (e: unknown) => e)
+    expect(error).toBeInstanceOf(CliError)
+    expect((error as CliError).aborted).toBe(true)
+    expect(Date.now() - started).toBeLessThan(3000)
+  })
+
   it('detecta binarios inexistentes', async () => {
     const error = await runCli('vereda-binario-que-no-existe-xyz').then(() => null, (e: unknown) => e)
     expect(error).toBeInstanceOf(CliError)

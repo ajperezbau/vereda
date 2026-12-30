@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { $fetch, setup } from '@nuxt/test-utils/e2e'
-import { prDetailSchema, prListResultSchema } from '../../shared/schema'
+import { guideSchema, prDetailSchema, prListResultSchema } from '../../shared/schema'
 import { createPrFixtureRepo } from '../helpers/fixture-repo'
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -119,6 +120,85 @@ esac
 const ghPath = join(stubDir, 'gh')
 await writeFile(ghPath, ghStub)
 await chmod(ghPath, 0o755)
+const guidePayload = {
+  title: 'Guía de prueba',
+  summary: 'Resumen de la prueba.',
+  stops: [{
+    id: 'readme-cambio',
+    title: 'Cambio en README',
+    summary: 'Se añade una línea al README.',
+    attention: 'Comprueba el salto de línea final.',
+    excerpts: [{ path: 'README.md', side: 'new', start: 1, end: 2, caption: 'Línea añadida' }],
+    files: ['new.ts'],
+    notes: [{ body: 'El archivo nuevo es auxiliar.', path: 'new.ts', side: 'new', line: 1 }],
+    questions: ['¿Hace falta documentar el nuevo archivo?']
+  }]
+}
+
+const ocCounterFile = join(temp, 'oc-count')
+const ocMarkerFile = join(temp, 'oc-marker.log')
+const ocFailFirstFlag = join(temp, 'oc-fail-first')
+const ocFailAllFlag = join(temp, 'oc-fail-all')
+
+const invalidEventLine = JSON.stringify({
+  type: 'text',
+  timestamp: 1,
+  sessionID: 'ses_test',
+  part: { type: 'text', text: 'esto no es una guía' }
+})
+const validEventLines = [
+  JSON.stringify({ type: 'step_start', timestamp: 1, sessionID: 'ses_test', part: { type: 'step-start' } }),
+  JSON.stringify({
+    type: 'tool_use',
+    timestamp: 2,
+    sessionID: 'ses_test',
+    part: { type: 'tool', tool: 'read', state: { status: 'completed', title: 'read', input: { path: 'README.md' } } }
+  }),
+  JSON.stringify({
+    type: 'text',
+    timestamp: 3,
+    sessionID: 'ses_test',
+    part: { type: 'text', text: JSON.stringify(guidePayload) }
+  }),
+  JSON.stringify({ type: 'step_finish', timestamp: 4, sessionID: 'ses_test', part: { type: 'step-finish', reason: 'stop' } })
+].join('\n')
+
+const opencodeStub = `#!/bin/sh
+COUNTER="${ocCounterFile}"
+MARKER="${ocMarkerFile}"
+FAIL_FIRST="${ocFailFirstFlag}"
+FAIL_ALL="${ocFailAllFlag}"
+n=0
+[ -f "$COUNTER" ] && n=$(cat "$COUNTER")
+n=$((n + 1))
+echo "$n" > "$COUNTER"
+{ echo "PWD $(pwd)"; echo "PRTOUR $(ls .pr-tour 2>/dev/null | tr '\\n' ' ')"; } >> "$MARKER"
+if [ -f "$FAIL_ALL" ] || { [ -f "$FAIL_FIRST" ] && [ "$n" -eq 1 ]; }; then
+  cat <<'STUBEOF'
+${invalidEventLine}
+STUBEOF
+  exit 0
+fi
+cat <<'STUBEOF'
+${validEventLines}
+STUBEOF
+`
+const opencodePath = join(stubDir, 'opencode')
+await writeFile(opencodePath, opencodeStub)
+await chmod(opencodePath, 0o755)
+
+function parseSse(raw: string): Array<Record<string, unknown>> {
+  return raw
+    .split('\n\n')
+    .map(block => block
+      .split('\n')
+      .filter(line => line.startsWith('data:'))
+      .map(line => line.slice(5).trim())
+      .join('\n'))
+    .filter(Boolean)
+    .map(payload => JSON.parse(payload) as Record<string, unknown>)
+}
+
 process.env.PATH = `${stubDir}:${previousPath}`
 
 await setup({ rootDir, server: true, build: true })
@@ -200,5 +280,96 @@ describe('GET /api/pr/[number]', () => {
     const error = await $fetch('/api/pr/999', { query: { repo: 'acme/missing' } }).catch(e => e)
     expect(error.statusCode).toBe(404)
     expect(error.data?.data?.code).toBe('not-found')
+  })
+})
+
+describe('POST /api/pr/[number]/guide', () => {
+  it('emite fases/progreso y una guía normalizada, escribe .pr-tour y limpia el worktree', async () => {
+    await writeFile(ocCounterFile, '0')
+    await rm(ocMarkerFile, { force: true })
+
+    const raw = await $fetch<string>('/api/pr/128/guide', {
+      method: 'POST',
+      query: { repo: 'acme/demo' },
+      body: {},
+      responseType: 'text'
+    })
+    const events = parseSse(raw)
+
+    expect(events.some(event => event.type === 'phase' && event.phase === 'preparing')).toBe(true)
+    expect(events.some(event => event.type === 'phase' && event.phase === 'running')).toBe(true)
+    expect(events.some(event => event.type === 'progress' && String(event.message).includes('Herramienta read'))).toBe(true)
+
+    const guideEvent = events.find(event => event.type === 'guide')
+    expect(guideEvent).toBeDefined()
+    const guide = guideSchema.parse(guideEvent!.guide)
+    expect(guide.headSha).toBe(fixture.headSha)
+    expect(guide.title).toBe('Guía de prueba')
+    expect(guide.stops).toHaveLength(1)
+    expect(guide.stops[0]).toMatchObject({
+      id: 'readme-cambio',
+      files: ['new.ts'],
+      notes: [{ body: 'El archivo nuevo es auxiliar.', path: 'new.ts', side: 'new', line: 1 }],
+      questions: ['¿Hace falta documentar el nuevo archivo?']
+    })
+    expect(guide.stops[0]!.excerpts[0]).toMatchObject({ path: 'README.md', side: 'new', start: 1, end: 2 })
+    expect(events.at(-1)).toMatchObject({ type: 'phase', phase: 'done' })
+
+    // El stub de opencode corrió dentro de un worktree temporal con .pr-tour escrito
+    const marker = await readFile(ocMarkerFile, 'utf8')
+    expect(marker).toContain('PWD ')
+    expect(marker).toContain('worktrees')
+    expect(marker).toContain('context.md')
+    expect(marker).toContain('diff.patch')
+    expect(marker).toContain('prompt.md')
+
+    // El worktree temporal se elimina al terminar
+    const workRoot = join(process.env.VEREDA_CACHE_DIR!, 'worktrees')
+    const leftovers = existsSync(workRoot) ? await readdir(workRoot) : []
+    expect(leftovers).toEqual([])
+  })
+
+  it('reintenta una vez si la primera salida no es válida', async () => {
+    await writeFile(ocCounterFile, '0')
+    await rm(ocMarkerFile, { force: true })
+    await writeFile(ocFailFirstFlag, '1')
+
+    try {
+      const raw = await $fetch<string>('/api/pr/128/guide', {
+        method: 'POST',
+        query: { repo: 'acme/demo' },
+        body: {},
+        responseType: 'text'
+      })
+      const events = parseSse(raw)
+      expect(events.some(event => event.type === 'progress' && String(event.message).includes('reintentando'))).toBe(true)
+      const guideEvent = events.find(event => event.type === 'guide')
+      expect(guideEvent).toBeDefined()
+      guideSchema.parse(guideEvent!.guide)
+
+      const marker = await readFile(ocMarkerFile, 'utf8')
+      expect(marker).toContain('prompt.retry.md')
+    } finally {
+      await rm(ocFailFirstFlag, { force: true })
+    }
+  })
+
+  it('emite error con código si la guía no es válida tras el reintento', async () => {
+    await writeFile(ocCounterFile, '0')
+    await writeFile(ocFailAllFlag, '1')
+    try {
+      const raw = await $fetch<string>('/api/pr/128/guide', {
+        method: 'POST',
+        query: { repo: 'acme/demo' },
+        body: {},
+        responseType: 'text'
+      })
+      const events = parseSse(raw)
+      const errorEvent = events.find(event => event.type === 'error')
+      expect(errorEvent).toMatchObject({ type: 'error', code: 'guide-invalid' })
+      expect(String(errorEvent!.message).length).toBeGreaterThan(0)
+    } finally {
+      await rm(ocFailAllFlag, { force: true })
+    }
   })
 })

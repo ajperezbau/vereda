@@ -1,9 +1,9 @@
 import { createError, getQuery, getRouterParam } from 'h3'
-import { prDetailSchema, prRefSchema } from '../../../shared/schema'
-import { parseUnifiedDiff } from '../../../shared/diff'
-import { fetchReviewThreads, viewPr } from '../../utils/gh'
-import { getPrDiff } from '../../utils/git'
-import { toHttpError } from '../../utils/http'
+import { prDetailSchema, prRefSchema } from '../../../../shared/schema'
+import { parseUnifiedDiff } from '../../../../shared/diff'
+import { fetchReviewThreads, viewPr } from '../../../utils/gh'
+import { getPrDiff } from '../../../utils/git'
+import { toHttpError } from '../../../utils/http'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)

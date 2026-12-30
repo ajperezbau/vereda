@@ -6,7 +6,7 @@ El plan de desarrollo completo está en [PLAN.md](./PLAN.md) (el documento lo ll
 
 ## Estado
 
-Fases 0 y 1 completadas:
+Fases 0, 1 y 2 completadas:
 
 - SPA Nuxt 4 (`ssr: false`) + Nuxt UI v4, Pinia y Nuxt Color Mode.
 - Sidebar con PRs pendientes de review (`gh search prs --review-requested=@me`) y apertura por URL o `owner/repo#n`.
@@ -14,12 +14,15 @@ Fases 0 y 1 completadas:
 - Pestaña Archivos: árbol de archivos, diff renderizado (añadidos, borrados, renombrados, binarios) e hilos de review existentes en solo lectura anclados a su línea. Parser y renderer de diff propios en Vue (sin dependencia de `@pierre/diffs`).
 - API: `GET /api/prs` y `GET /api/pr/<n>?repo=owner/name` (metadatos de `gh`, hilos vía GraphQL, checks, commits y diff con `git`).
 - `git`: clon bare en caché (`--filter=blob:none`), fetch de `refs/pull/N/head`, `merge-base` y worktrees temporales con barrido de huérfanos al arrancar.
+- Pestaña Guía: *Escribir guía* con OpenCode (streaming SSE con fases/progreso, cancelable), tour por paradas con extractos del diff, avisos de atención, notas, "también en esta parada" y preguntas; rail de paradas con progreso; atajos `→`/`J` y `←`/`K`; estado de guía desactualizada por `headSha`; posición y paradas vistas persistidas en IndexedDB.
+- OpenCode en **modo solo lectura**: `opencode run --format json --archived --standalone --agent vereda-readonly` con reglas `permissions` (denegar todo y permitir solo `read`/`glob`/`grep`/`list`; `.env` denegado) pasadas por `OPENCODE_CONFIG_CONTENT`, sin tocar modelo/proveedor del usuario.
+- Prompt y validación: `.pr-tour/{prompt.md,diff.patch,context.md}` en un worktree temporal, extracción de JSON, validación Zod y normalización contra el diff (rutas, rangos dentro de hunk, alias de renombrados), reintento único con `prompt.retry.md`.
 - `bin/vereda.mjs` con flags (`--port`, `--no-open`, `--agent`, `--model`, `--version`), comprobación de puerto, preflight y arranque de `.output`.
 - `server/utils/`: `runCli` (argumentos en array, `shell: false`, entorno filtrado sin tokens), `gh`, `git`, `opencode`, `preflight`.
 - `shared/schema.ts` (Zod) con `Guide`, `Stop`, extractos, `tests[]`, `flow?`, diff, hilos, checks y detalle de PR.
 - Vitest (unit + API con `@nuxt/test-utils` + componente), Playwright y CI.
 
-La guía con OpenCode y el tour con teclado llegan en la fase 2.
+La asociación de tests de la PR a cada parada (fase 2b) es lo siguiente.
 
 ## Requisitos
 
@@ -37,6 +40,12 @@ pnpm lint
 pnpm typecheck
 pnpm test           # unit + API
 pnpm test:e2e       # Playwright (construye y arranca la app en 4317)
+```
+
+Prueba real de solo lectura contra OpenCode (consume modelo, no corre en CI):
+
+```bash
+VEREDA_TEST_OPENCODE=1 pnpm exec vitest run --project unit tests/unit/opencode-readonly.test.ts
 ```
 
 ## Uso local (build)

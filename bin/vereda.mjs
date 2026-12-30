@@ -10,7 +10,7 @@ const ROOT = resolve(__dirname, '..')
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const DEFAULT_PORT = 4317
 const HOST = '127.0.0.1'
-const AGENTS = ['opencode', 'cursor']
+const AGENTS = ['opencode']
 
 const COLOR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
 const paint = (code, text) => (COLOR ? `\u001B[${code}m${text}\u001B[0m` : text)

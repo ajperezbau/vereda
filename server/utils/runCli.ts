@@ -179,7 +179,7 @@ export async function runCli(
       extendEnv: false,
       shell: false,
       input,
-      signal,
+      cancelSignal: signal,
       maxBuffer,
       reject: true,
       stripFinalNewline: true,

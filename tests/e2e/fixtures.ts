@@ -1,4 +1,4 @@
-import type { PrDetail } from '../../shared/schema'
+import type { Guide, PrDetail } from '../../shared/schema'
 
 export const mockPrList = [
   {
@@ -132,4 +132,52 @@ export const mockPrDetail: PrDetail = {
     authorLogin: 'lucia-m',
     authorName: 'Lucía M.'
   }]
+}
+
+export const mockGuide: Guide = {
+  version: 1,
+  headSha: 'a'.repeat(40),
+  generatedAt: '2026-12-30T12:00:00.000Z',
+  title: 'Guía de la caché de diffs',
+  summary: 'La PR añade una caché por headSha y un archivo auxiliar.',
+  stops: [
+    {
+      id: 'ttl-cache',
+      title: 'TTL de la caché',
+      summary: 'El TTL pasa de 1s a 60s: la caché vive mucho más tiempo entre revisiones.',
+      attention: 'El cambio de 1s a 60s puede retrasar la aparición de cambios nuevos.',
+      excerpts: [{
+        path: 'src/cache.ts',
+        side: 'new',
+        start: 1,
+        end: 3,
+        caption: 'El cambio de TTL está en la línea 2.'
+      }],
+      files: ['src/new-file.ts'],
+      notes: [{
+        body: 'La clave de caché incluye el headSha, así que un push nuevo no reutiliza entradas viejas.',
+        path: 'src/cache.ts',
+        side: 'new',
+        line: 2
+      }],
+      questions: ['¿60 segundos es un TTL razonable para todas las PRs?'],
+      tests: []
+    },
+    {
+      id: 'archivo-nuevo',
+      title: 'Archivo nuevo',
+      summary: 'Se añade un archivo con helpers exportados.',
+      excerpts: [{
+        path: 'src/new-file.ts',
+        side: 'new',
+        start: 1,
+        end: 2,
+        caption: 'Helpers exportados.'
+      }],
+      files: [],
+      notes: [],
+      questions: [],
+      tests: []
+    }
+  ]
 }

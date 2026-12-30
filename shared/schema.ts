@@ -292,3 +292,41 @@ export const prListResultSchema = z.object({
   prs: z.array(prSummarySchema)
 })
 export type PrListResult = z.infer<typeof prListResultSchema>
+
+/* -------------------------------------------------------------------------- */
+/*  Guía: eventos SSE y progreso del tour                                     */
+/* -------------------------------------------------------------------------- */
+
+export const guidePhaseSchema = z.enum(['preparing', 'running', 'validating', 'done'])
+export type GuidePhase = z.infer<typeof guidePhaseSchema>
+
+export const guideStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('phase'), phase: guidePhaseSchema, message: z.string() }),
+  z.object({
+    type: z.literal('progress'),
+    message: z.string(),
+    tool: z.string().optional(),
+    status: z.string().optional()
+  }),
+  z.object({ type: z.literal('guide'), guide: guideSchema }),
+  z.object({ type: z.literal('error'), message: z.string(), code: z.string().optional() })
+])
+export type GuideStreamEvent = z.infer<typeof guideStreamEventSchema>
+
+export const guideProgressSchema = z.object({
+  key: z.string(),
+  repo: repoSlugSchema,
+  number: z.number().int().positive(),
+  headSha: z.string().min(7),
+  stopIndex: z.number().int().nonnegative(),
+  seen: z.array(z.string()),
+  updatedAt: z.string()
+})
+export type GuideProgress = z.infer<typeof guideProgressSchema>
+
+export const storedGuideSchema = z.object({
+  key: z.string(),
+  guide: guideSchema,
+  savedAt: z.string()
+})
+export type StoredGuide = z.infer<typeof storedGuideSchema>

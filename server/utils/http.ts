@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import { CliError } from './runCli'
 import { GhError } from './gh'
+import { GuideError } from './guide'
 
 const STATUS_BY_GH_CODE = {
   'not-installed': 503,
@@ -21,12 +22,20 @@ export function toHttpError(error: unknown): ReturnType<typeof createError> {
       data: { code: error.code }
     })
   }
+  if (error instanceof GuideError) {
+    return createError({
+      statusCode: 422,
+      statusMessage: error.message,
+      message: error.message,
+      data: { code: 'guide-invalid' }
+    })
+  }
   if (error instanceof CliError) {
     return createError({
       statusCode: error.timedOut ? 504 : 500,
       statusMessage: error.message,
       message: error.message,
-      data: { code: error.timedOut ? 'timeout' : 'cli' }
+      data: { code: error.timedOut ? 'timeout' : 'harness' }
     })
   }
   if (error && typeof error === 'object' && 'statusCode' in error) {
