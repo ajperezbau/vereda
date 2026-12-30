@@ -119,21 +119,21 @@ Que al mostrar un extracto de código en el tour aparezcan a su lado los diffs d
 que cubren esa funcionalidad. Solo tests **cambiados en esta PR** (los que no cambian no tienen diff;
 van al backlog).
 
-- [ ] Schema: `tests[]` por parada, con `forExcerpt?` para alinearlos con un extracto concreto:
+- [x] Schema: `tests[]` por parada, con `forExcerpt?` para alinearlos con un extracto concreto:
       `{ path, side, start, end, caption, forExcerpt? }`. Reutilizar la validación/normalización de
       extractos (ruta en el diff, rango dentro de un hunk, dedupe con excerpts/files).
-- [ ] Prompt: pedir al agente que asocie a cada parada los hunks de test de esta PR que ejercitan el
+- [x] Prompt: pedir al agente que asocie a cada parada los hunks de test de esta PR que ejercitan el
       código mostrado (nombres de test, asserts), con un caption de qué demuestran; lista vacía si no
       hay. No inventar tests ni incluir archivos que no estén en la PR.
-- [ ] Heurísticos en servidor (red de seguridad sin LLM): de los archivos de test tocados en la PR,
+- [x] Heurísticos en servidor (red de seguridad sin LLM): de los archivos de test tocados en la PR,
       sacar candidatos por convención de nombres (`foo.test.ts`, `foo.spec.ts`, `__tests__/…`,
       `test_*.py`…), por imports (el test importa el módulo fuente) y por misma carpeta/paquete.
       Rellenar cuando el agente no asocie nada y etiquetar el origen (`agente` / `imports`).
-- [ ] UI: por cada extracto, columna de tests a la derecha en pantallas anchas (colapsable debajo en
+- [x] UI: por cada extracto, columna de tests a la derecha en pantallas anchas (colapsable debajo en
       estrechas): tarjeta con ruta, nombre del test si lo hay, diff renderizado, caption y enlace para
       abrirlo en Archivos/GitHub. Tecla `T` para mostrar/ocultar el panel de tests. Si no hay tests
       para ese bloque, badge informativo “Sin tests en esta PR para este bloque” (no es un error).
-- [ ] Tests: unitarios de heurísticos y validación (asociación por nombre/import, rango inválido,
+- [x] Tests: unitarios de heurísticos y validación (asociación por nombre/import, rango inválido,
       dedupe); componente `GuideTestPanel`; integración con stub de `opencode` que devuelve y omite
       `tests`; E2E del toggle `T`.
 

@@ -252,6 +252,120 @@ describe('parseGuideText', () => {
   })
 })
 
+describe('normalizeGuide: tests[]', () => {
+  const TEST_DIFF = parseUnifiedDiff(`diff --git a/src/a.ts b/src/a.ts
+index 1111111..2222222 100644
+--- a/src/a.ts
++++ b/src/a.ts
+@@ -1,3 +1,4 @@
+ const a = 1
+-const b = 2
++const b = 3
++const c = 4
+ export default a
+diff --git a/tests/a.test.ts b/tests/a.test.ts
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/tests/a.test.ts
+@@ -0,0 +1,3 @@
++import { a } from '../src/a'
++it('suma', () => {})
++// fin
+`)
+
+  it('valida tests del agente, fuerza source agent y respeta forExcerpt', () => {
+    const { guide, warnings } = normalizeGuide({
+      stops: [{
+        id: 's1',
+        title: 'Parada',
+        excerpts: [
+          { path: 'src/a.ts', start: 1, end: 2 },
+          { path: 'src/a.ts', start: 3, end: 4 }
+        ],
+        tests: [
+          { path: 'tests/a.test.ts', start: 1, end: 3, caption: 'Cubre el cambio', forExcerpt: 1, source: 'naming' },
+          { path: 'tests/a.test.ts', start: 1, end: 3, forExcerpt: 1 },
+          { path: 'no/existe.test.ts', start: 1, end: 2 },
+          { path: 'tests/a.test.ts', start: 50, end: 60 },
+          { path: 'tests/a.test.ts', start: 1, end: 2, forExcerpt: 99 }
+        ]
+      }]
+    }, { diff: TEST_DIFF, headSha: HEAD })
+
+    const stop = guide.stops[0]!
+    expect(stop.tests).toEqual([
+      { path: 'tests/a.test.ts', side: 'new', start: 1, end: 3, caption: 'Cubre el cambio', forExcerpt: 1, source: 'agent' },
+      { path: 'tests/a.test.ts', side: 'new', start: 1, end: 2, source: 'agent' }
+    ])
+    expect(warnings.join('\n')).toContain('no está en el diff')
+    expect(warnings.join('\n')).toContain('no cae dentro de un hunk')
+    expect(warnings.join('\n')).toContain('forExcerpt 99 fuera de rango')
+  })
+
+  it('rellena con heurísticos (imports) los extractos sin tests del agente', () => {
+    const { guide } = normalizeGuide({
+      stops: [{
+        id: 's1',
+        title: 'Parada',
+        excerpts: [{ path: 'src/a.ts', side: 'new', start: 1, end: 2 }],
+        tests: []
+      }]
+    }, { diff: TEST_DIFF, headSha: HEAD })
+
+    const tests = guide.stops[0]!.tests
+    expect(tests).toHaveLength(1)
+    expect(tests[0]).toMatchObject({
+      path: 'tests/a.test.ts',
+      side: 'new',
+      start: 1,
+      end: 3,
+      forExcerpt: 0,
+      source: 'import'
+    })
+    expect(tests[0]!.caption).toContain('importa')
+  })
+
+  it('no rellena heurísticos si el agente ya cubre el extracto (con forExcerpt o a nivel parada)', () => {
+    const scoped = normalizeGuide({
+      stops: [{
+        title: 'Parada',
+        excerpts: [{ path: 'src/a.ts', start: 1, end: 2 }],
+        tests: [{ path: 'tests/a.test.ts', start: 2, end: 3, forExcerpt: 0 }]
+      }]
+    }, { diff: TEST_DIFF, headSha: HEAD })
+    expect(scoped.guide.stops[0]!.tests).toHaveLength(1)
+    expect(scoped.guide.stops[0]!.tests[0]).toMatchObject({ source: 'agent', forExcerpt: 0 })
+
+    const stopLevel = normalizeGuide({
+      stops: [{
+        title: 'Parada',
+        excerpts: [{ path: 'src/a.ts', start: 1, end: 2 }],
+        tests: [{ path: 'tests/a.test.ts', start: 2, end: 3 }]
+      }]
+    }, { diff: TEST_DIFF, headSha: HEAD })
+    expect(stopLevel.guide.stops[0]!.tests).toHaveLength(1)
+    expect(stopLevel.guide.stops[0]!.tests[0]!.source).toBe('agent')
+  })
+
+  it('rellena solo los extractos sin cobertura cuando el agente cubre uno de dos', () => {
+    const { guide } = normalizeGuide({
+      stops: [{
+        title: 'Parada',
+        excerpts: [
+          { path: 'src/a.ts', start: 1, end: 2 },
+          { path: 'src/a.ts', start: 3, end: 4 }
+        ],
+        tests: [{ path: 'tests/a.test.ts', start: 2, end: 3, forExcerpt: 0 }]
+      }]
+    }, { diff: TEST_DIFF, headSha: HEAD })
+
+    const tests = guide.stops[0]!.tests
+    expect(tests.filter(t => t.source === 'agent')).toHaveLength(1)
+    expect(tests.find(t => t.forExcerpt === 1)).toMatchObject({ source: 'import', path: 'tests/a.test.ts' })
+  })
+})
+
 describe('generateGuide', () => {
   function fakeHarness(outputs: Array<string | Error>, calls: HarnessRunOptions[] = []): Harness {
     let index = 0

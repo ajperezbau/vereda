@@ -16,7 +16,7 @@ const previousPath = process.env.PATH
 const previousCache = process.env.VEREDA_CACHE_DIR
 process.env.VEREDA_CACHE_DIR = join(temp, 'cache')
 
-const fixture = await createPrFixtureRepo(128, { seedCacheRepo: 'acme/demo' })
+const fixture = await createPrFixtureRepo(128, { seedCacheRepo: 'acme/demo', includeTest: true })
 
 const stubDir = join(temp, 'bin')
 await mkdir(stubDir, { recursive: true })
@@ -131,7 +131,27 @@ const guidePayload = {
     excerpts: [{ path: 'README.md', side: 'new', start: 1, end: 2, caption: 'Línea añadida' }],
     files: ['new.ts'],
     notes: [{ body: 'El archivo nuevo es auxiliar.', path: 'new.ts', side: 'new', line: 1 }],
-    questions: ['¿Hace falta documentar el nuevo archivo?']
+    questions: ['¿Hace falta documentar el nuevo archivo?'],
+    tests: [{
+      path: 'tests/unit/new.test.ts',
+      side: 'new',
+      start: 1,
+      end: 4,
+      caption: 'Comprueba que new exporta x',
+      forExcerpt: 0
+    }]
+  }]
+}
+
+const guidePayloadOmitTests = {
+  title: 'Guía sin tests del agente',
+  summary: 'Resumen.',
+  stops: [{
+    id: 'new-archivo',
+    title: 'Archivo nuevo',
+    summary: 'Se añade new.ts.',
+    excerpts: [{ path: 'new.ts', side: 'new', start: 1, end: 1, caption: 'Exporta x.' }],
+    files: ['README.md']
   }]
 }
 
@@ -139,6 +159,7 @@ const ocCounterFile = join(temp, 'oc-count')
 const ocMarkerFile = join(temp, 'oc-marker.log')
 const ocFailFirstFlag = join(temp, 'oc-fail-first')
 const ocFailAllFlag = join(temp, 'oc-fail-all')
+const ocOmitTestsFlag = join(temp, 'oc-omit-tests')
 
 const invalidEventLine = JSON.stringify({
   type: 'text',
@@ -146,6 +167,17 @@ const invalidEventLine = JSON.stringify({
   sessionID: 'ses_test',
   part: { type: 'text', text: 'esto no es una guía' }
 })
+const omitTestsEventLines = [
+  JSON.stringify({ type: 'step_start', timestamp: 1, sessionID: 'ses_test', part: { type: 'step-start' } }),
+  JSON.stringify({
+    type: 'text',
+    timestamp: 3,
+    sessionID: 'ses_test',
+    part: { type: 'text', text: JSON.stringify(guidePayloadOmitTests) }
+  }),
+  JSON.stringify({ type: 'step_finish', timestamp: 4, sessionID: 'ses_test', part: { type: 'step-finish', reason: 'stop' } })
+].join('\n')
+
 const validEventLines = [
   JSON.stringify({ type: 'step_start', timestamp: 1, sessionID: 'ses_test', part: { type: 'step-start' } }),
   JSON.stringify({
@@ -168,6 +200,7 @@ COUNTER="${ocCounterFile}"
 MARKER="${ocMarkerFile}"
 FAIL_FIRST="${ocFailFirstFlag}"
 FAIL_ALL="${ocFailAllFlag}"
+OMIT_TESTS="${ocOmitTestsFlag}"
 n=0
 [ -f "$COUNTER" ] && n=$(cat "$COUNTER")
 n=$((n + 1))
@@ -176,6 +209,12 @@ echo "$n" > "$COUNTER"
 if [ -f "$FAIL_ALL" ] || { [ -f "$FAIL_FIRST" ] && [ "$n" -eq 1 ]; }; then
   cat <<'STUBEOF'
 ${invalidEventLine}
+STUBEOF
+  exit 0
+fi
+if [ -f "$OMIT_TESTS" ]; then
+  cat <<'STUBEOF'
+${omitTestsEventLines}
 STUBEOF
   exit 0
 fi
@@ -242,9 +281,10 @@ describe('GET /api/pr/[number]', () => {
     })
     expect(detail.diff.files.map(f => [f.path, f.status])).toEqual([
       ['README.md', 'modified'],
-      ['new.ts', 'added']
+      ['new.ts', 'added'],
+      ['tests/unit/new.test.ts', 'added']
     ])
-    expect(detail.diff.additions).toBe(2)
+    expect(detail.diff.additions).toBe(6)
     expect(detail.diff.deletions).toBe(0)
 
     expect(detail.threads).toHaveLength(1)
@@ -313,6 +353,15 @@ describe('POST /api/pr/[number]/guide', () => {
       questions: ['¿Hace falta documentar el nuevo archivo?']
     })
     expect(guide.stops[0]!.excerpts[0]).toMatchObject({ path: 'README.md', side: 'new', start: 1, end: 2 })
+    expect(guide.stops[0]!.tests).toEqual([{
+      path: 'tests/unit/new.test.ts',
+      side: 'new',
+      start: 1,
+      end: 4,
+      caption: 'Comprueba que new exporta x',
+      forExcerpt: 0,
+      source: 'agent'
+    }])
     expect(events.at(-1)).toMatchObject({ type: 'phase', phase: 'done' })
 
     // El stub de opencode corrió dentro de un worktree temporal con .pr-tour escrito
@@ -351,6 +400,38 @@ describe('POST /api/pr/[number]/guide', () => {
       expect(marker).toContain('prompt.retry.md')
     } finally {
       await rm(ocFailFirstFlag, { force: true })
+    }
+  })
+
+  it('rellena tests por heurísticos (imports) cuando el agente los omite', async () => {
+    await writeFile(ocCounterFile, '0')
+    await writeFile(ocOmitTestsFlag, '1')
+    try {
+      const raw = await $fetch<string>('/api/pr/128/guide', {
+        method: 'POST',
+        query: { repo: 'acme/demo' },
+        body: {},
+        responseType: 'text'
+      })
+      const events = parseSse(raw)
+      const guideEvent = events.find(event => event.type === 'guide')
+      expect(guideEvent).toBeDefined()
+      const guide = guideSchema.parse(guideEvent!.guide)
+
+      expect(guide.title).toBe('Guía sin tests del agente')
+      expect(guide.stops[0]!.excerpts[0]).toMatchObject({ path: 'new.ts', side: 'new', start: 1, end: 1 })
+      expect(guide.stops[0]!.tests).toHaveLength(1)
+      expect(guide.stops[0]!.tests[0]).toMatchObject({
+        path: 'tests/unit/new.test.ts',
+        side: 'new',
+        start: 1,
+        end: 4,
+        forExcerpt: 0,
+        source: 'import'
+      })
+      expect(guide.stops[0]!.tests[0]!.caption).toContain('importa')
+    } finally {
+      await rm(ocOmitTestsFlag, { force: true })
     }
   })
 

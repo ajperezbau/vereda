@@ -5,8 +5,10 @@ import {
   type Excerpt,
   type Guide,
   type Note as GuideNote,
-  type Stop as GuideStop
+  type Stop as GuideStop,
+  type TestRef
 } from '../../shared/schema'
+import { inferTestsForExcerpt } from '../../shared/test-heuristics'
 import type { Harness, HarnessEvent } from './harness'
 import {
   buildContextMd,
@@ -294,6 +296,82 @@ function slugifyTitle(input: string): string {
     .slice(0, 40)
 }
 
+function normalizeTests(
+  raw: unknown,
+  index: Map<string, DiffFile>,
+  excerptCount: number,
+  warnings: string[]
+): TestRef[] {
+  if (!Array.isArray(raw)) return []
+  const out: TestRef[] = []
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    const rawPath = typeof entry.path === 'string' ? entry.path : ''
+    const file = resolveFile(rawPath, index)
+    if (!file) {
+      warnings.push(`Test descartado: "${rawPath}" no está en el diff.`)
+      continue
+    }
+    if (file.binary) {
+      warnings.push(`Test descartado: ${file.path} es binario.`)
+      continue
+    }
+
+    let side: 'old' | 'new' = entry.side === 'old' ? 'old' : 'new'
+    if (side === 'new' && !hasNewSideLines(file) && file.status === 'deleted') side = 'old'
+
+    const range = clampToHunk(file, side, Number(entry.start), Number(entry.end))
+    if (!range) {
+      warnings.push(`Test descartado: ${file.path} (${side}) ${String(entry.start)}–${String(entry.end)} no cae dentro de un hunk.`)
+      continue
+    }
+
+    let forExcerpt: number | undefined
+    if (entry.forExcerpt !== undefined && entry.forExcerpt !== null) {
+      const candidate = Math.trunc(Number(entry.forExcerpt))
+      if (Number.isFinite(candidate) && candidate >= 0 && candidate < excerptCount) {
+        forExcerpt = candidate
+      } else {
+        warnings.push(`Test ${file.path}: forExcerpt ${String(entry.forExcerpt)} fuera de rango; queda asociado a toda la parada.`)
+      }
+    }
+
+    const caption = typeof entry.caption === 'string' && entry.caption.trim()
+      ? entry.caption.trim()
+      : undefined
+
+    out.push({
+      path: file.path,
+      side,
+      start: range.start,
+      end: range.end,
+      ...(caption ? { caption } : {}),
+      ...(forExcerpt !== undefined ? { forExcerpt } : {}),
+      source: 'agent'
+    })
+  }
+
+  return dedupeTests(out)
+}
+
+function testKey(test: TestRef): string {
+  return `${test.path}|${test.side}|${test.start}|${test.end}|${test.forExcerpt ?? 'all'}`
+}
+
+function dedupeTests(tests: TestRef[]): TestRef[] {
+  const seen = new Set<string>()
+  const out: TestRef[] = []
+  for (const test of tests) {
+    const key = testKey(test)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(test)
+  }
+  return out
+}
+
 export interface NormalizeGuideInput {
   diff: Diff
   headSha: string
@@ -346,6 +424,21 @@ export function normalizeGuide(raw: unknown, input: NormalizeGuideInput): Normal
     const excerptPaths = new Set(excerpts.map(excerpt => excerpt.path))
     const files = normalizeFiles(stopRaw.files, fileIndex, excerptPaths, warnings)
     const notes = normalizeNotes(stopRaw.notes, fileIndex, warnings)
+    const agentTests = normalizeTests(stopRaw.tests, fileIndex, excerpts.length, warnings)
+
+    // Red de seguridad sin LLM: si el agente no asoció tests a un extracto,
+    // buscamos candidatos por imports / nombres / misma carpeta en los tests de la PR.
+    const tests: TestRef[] = [...agentTests]
+    excerpts.forEach((excerpt, excerptIndex) => {
+      const covered = agentTests.some(test => test.forExcerpt === undefined || test.forExcerpt === excerptIndex)
+      if (covered) return
+      tests.push(...inferTestsForExcerpt({
+        diff: input.diff,
+        sourcePath: excerpt.path,
+        forExcerpt: excerptIndex
+      }))
+    })
+    const finalTests = dedupeTests(tests)
     const questions = Array.isArray(stopRaw.questions)
       ? stopRaw.questions
           .filter((question): question is string => typeof question === 'string')
@@ -374,7 +467,7 @@ export function normalizeGuide(raw: unknown, input: NormalizeGuideInput): Normal
       files,
       notes,
       questions,
-      tests: []
+      tests: finalTests
     })
   })
 

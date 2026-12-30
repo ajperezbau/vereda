@@ -32,7 +32,7 @@ test.describe('shell de la app', () => {
 
     // Árbol y diff del primer archivo
     const filesPanel = page.getByRole('tabpanel', { name: 'Archivos' })
-    await expect(filesPanel.getByText('+3')).toBeVisible()
+    await expect(filesPanel.getByText('+7')).toBeVisible()
     await expect(filesPanel.getByText('const ttl = 60000')).toBeVisible()
     await expect(filesPanel.getByText('const ttl = 1000')).toBeVisible()
     await expect(filesPanel.getByText('¿Este TTL de 60s es intencional?')).toBeVisible()

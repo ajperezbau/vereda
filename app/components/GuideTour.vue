@@ -2,12 +2,19 @@
 import type { DiffFile, Guide } from '#shared/schema'
 import { extractExcerptLines } from '#shared/diff'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   guide: Guide
   files: DiffFile[]
   index: number
   seen: string[]
-}>()
+  repo?: string
+  headSha?: string
+  prNumber?: number
+}>(), {
+  repo: '',
+  headSha: '',
+  prNumber: 0
+})
 
 const emit = defineEmits<{
   'navigate': [index: number]
@@ -26,15 +33,28 @@ const excerpts = computed(() => {
   const current = stop.value
   if (!current) return []
   return current.excerpts
-    .map((excerpt) => {
+    .map((excerpt, excerptIndex) => {
       const file = fileIndex.value.get(excerpt.path)
       const lines = file
         ? extractExcerptLines(file, { side: excerpt.side, start: excerpt.start, end: excerpt.end })
         : []
-      return { excerpt, lines }
+      const tests = current.tests.filter(test => test.forExcerpt === undefined || test.forExcerpt === excerptIndex)
+      return { excerpt, lines, tests, excerptIndex }
     })
     .filter(item => item.lines.length > 0)
 })
+
+const TESTS_PREF_KEY = 'vereda:tour-show-tests'
+const testsVisible = ref(true)
+
+function toggleTests() {
+  testsVisible.value = !testsVisible.value
+  try {
+    localStorage.setItem(TESTS_PREF_KEY, testsVisible.value ? '1' : '0')
+  } catch {
+    // sin localStorage: la preferencia vive en memoria
+  }
+}
 
 function lineRowClass(type: 'context' | 'add' | 'del'): string {
   if (type === 'add') return 'bg-success/10'
@@ -61,6 +81,11 @@ function onKeydown(event: KeyboardEvent) {
   if (document.querySelector('[role="dialog"]')) return
 
   const key = event.key
+  if (key === 't' || key === 'T') {
+    event.preventDefault()
+    toggleTests()
+    return
+  }
   if (key === 'ArrowRight' || key === 'j' || key === 'J') {
     if (props.index < props.guide.stops.length - 1) {
       event.preventDefault()
@@ -78,7 +103,16 @@ watch(() => props.index, () => {
   contentEl.value?.scrollTo({ top: 0 })
 })
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem(TESTS_PREF_KEY)
+    if (saved === '0') testsVisible.value = false
+    else if (saved === '1') testsVisible.value = true
+  } catch {
+    // sin localStorage
+  }
+  window.addEventListener('keydown', onKeydown)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
@@ -151,12 +185,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     >
       <div class="mx-auto max-w-4xl px-6 py-6">
         <header>
-          <p class="text-xs font-medium text-dimmed">
-            Parada {{ index + 1 }} de {{ guide.stops.length }}
-          </p>
-          <h2 class="mt-1 text-xl font-semibold tracking-tight text-highlighted">
-            {{ stop.title }}
-          </h2>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-dimmed">
+                Parada {{ index + 1 }} de {{ guide.stops.length }}
+              </p>
+              <h2 class="mt-1 text-xl font-semibold tracking-tight text-highlighted">
+                {{ stop.title }}
+              </h2>
+            </div>
+            <UButton
+              class="shrink-0"
+              icon="i-lucide-flask-conical"
+              :label="testsVisible ? 'Tests visibles' : 'Tests ocultos'"
+              size="xs"
+              color="neutral"
+              :variant="testsVisible ? 'subtle' : 'ghost'"
+              :aria-pressed="testsVisible"
+              title="Mostrar u ocultar los tests de cada bloque (T)"
+              @click="toggleTests"
+            />
+          </div>
           <p
             v-if="stop.summary"
             class="mt-2 text-sm leading-relaxed text-toned"
@@ -189,51 +238,83 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           aria-label="Extractos de código"
         >
           <article
-            v-for="(item, i) in excerpts"
-            :key="i"
-            class="overflow-hidden rounded-xl border border-default"
+            v-for="item in excerpts"
+            :key="item.excerptIndex"
+            class="grid gap-3"
+            :class="testsVisible ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]' : ''"
           >
-            <header class="flex flex-wrap items-center gap-2 border-b border-default bg-elevated/40 px-4 py-2">
-              <UIcon
-                name="i-lucide-code-xml"
-                class="size-3.5 shrink-0 text-muted"
-              />
-              <span class="min-w-0 truncate font-mono text-xs font-medium text-highlighted">{{ item.excerpt.path }}</span>
-              <span class="shrink-0 font-mono text-[11px] text-dimmed">
-                {{ item.excerpt.side === 'old' ? 'old' : 'new' }} {{ item.excerpt.start }}–{{ item.excerpt.end }}
-              </span>
-              <UButton
-                icon="i-lucide-external-link"
-                label="Abrir archivo"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                class="ms-auto"
-                @click="emit('open-file', item.excerpt.path)"
-              />
-            </header>
+            <div class="min-w-0 self-start overflow-hidden rounded-xl border border-default">
+              <header class="flex flex-wrap items-center gap-2 border-b border-default bg-elevated/40 px-4 py-2">
+                <UIcon
+                  name="i-lucide-code-xml"
+                  class="size-3.5 shrink-0 text-muted"
+                />
+                <span class="min-w-0 truncate font-mono text-xs font-medium text-highlighted">{{ item.excerpt.path }}</span>
+                <span class="shrink-0 font-mono text-[11px] text-dimmed">
+                  {{ item.excerpt.side === 'old' ? 'old' : 'new' }} {{ item.excerpt.start }}–{{ item.excerpt.end }}
+                </span>
+                <UButton
+                  icon="i-lucide-external-link"
+                  label="Abrir archivo"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  class="ms-auto"
+                  @click="emit('open-file', item.excerpt.path)"
+                />
+              </header>
 
-            <p
-              v-if="item.excerpt.caption"
-              class="border-b border-default px-4 py-2 text-xs text-muted"
-            >
-              {{ item.excerpt.caption }}
-            </p>
-
-            <div class="overflow-x-auto font-mono text-[12.5px] leading-5">
-              <div
-                v-for="(line, li) in item.lines"
-                :key="li"
-                class="grid min-w-max grid-cols-[3.25rem_3.25rem_1.5rem_minmax(0,1fr)]"
-                :class="lineRowClass(line.type)"
+              <p
+                v-if="item.excerpt.caption"
+                class="border-b border-default px-4 py-2 text-xs text-muted"
               >
-                <span class="border-r border-default px-2 text-right text-dimmed select-none">{{ line.oldLine ?? '' }}</span>
-                <span class="border-r border-default px-2 text-right text-dimmed select-none">{{ line.newLine ?? '' }}</span>
-                <span
-                  class="text-center select-none"
-                  :class="signClass(line.type)"
-                >{{ signFor(line.type) }}</span>
-                <pre class="m-0 px-3 whitespace-pre text-default">{{ line.content || ' ' }}</pre>
+                {{ item.excerpt.caption }}
+              </p>
+
+              <div class="overflow-x-auto font-mono text-[12.5px] leading-5">
+                <div
+                  v-for="(line, li) in item.lines"
+                  :key="li"
+                  class="grid min-w-max grid-cols-[3.25rem_3.25rem_1.5rem_minmax(0,1fr)]"
+                  :class="lineRowClass(line.type)"
+                >
+                  <span class="border-r border-default px-2 text-right text-dimmed select-none">{{ line.oldLine ?? '' }}</span>
+                  <span class="border-r border-default px-2 text-right text-dimmed select-none">{{ line.newLine ?? '' }}</span>
+                  <span
+                    class="text-center select-none"
+                    :class="signClass(line.type)"
+                  >{{ signFor(line.type) }}</span>
+                  <pre class="m-0 px-3 whitespace-pre text-default">{{ line.content || ' ' }}</pre>
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-if="testsVisible"
+              class="min-w-0"
+            >
+              <template v-if="item.tests.length">
+                <p class="mb-2 text-[11px] font-semibold tracking-wider text-dimmed uppercase">
+                  Tests de esta PR para este bloque
+                </p>
+                <GuideTestPanel
+                  :tests="item.tests"
+                  :files="files"
+                  :repo="repo"
+                  :head-sha="headSha"
+                  :pr-number="prNumber"
+                  @open-file="emit('open-file', $event)"
+                />
+              </template>
+              <div
+                v-else
+                class="flex min-h-16 items-center justify-center gap-2 rounded-xl border border-dashed border-default px-3 py-3 text-center text-xs text-muted"
+              >
+                <UIcon
+                  name="i-lucide-info"
+                  class="size-3.5 shrink-0 text-dimmed"
+                />
+                <span>Sin tests en esta PR para este bloque</span>
               </div>
             </div>
           </article>

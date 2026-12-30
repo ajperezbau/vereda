@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Commit, Diff, DiffFileStatus, PrDetailMeta, ReviewThread } from '../../shared/schema'
+import { isTestFile } from '../../shared/test-heuristics'
 
 /**
  * Construcción del prompt para la guía (inspirado en el enfoque de revisión de
@@ -35,7 +36,8 @@ function rangeOf(numbers: Array<number | undefined>): string {
 
 export function summarizeFileRanges(diff: Diff): string {
   return diff.files.map((file) => {
-    const head = `- ${file.path} (${STATUS_LABEL[file.status]}${file.binary ? ', binario' : ''}, +${file.additions} −${file.deletions})`
+    const testMark = isTestFile(file.path) ? ' [test]' : ''
+    const head = `- ${file.path}${testMark} (${STATUS_LABEL[file.status]}${file.binary ? ', binario' : ''}, +${file.additions} −${file.deletions})`
     if (file.binary) return `${head}: sin diff de texto (no sirve para extractos)`
     if (!file.hunks.length) return `${head}: sin cambios de contenido`
     const hunks = file.hunks.map((hunk, index) => {
@@ -71,6 +73,13 @@ export function buildContextMd(input: GuidePromptInput): string {
   lines.push('| Archivo | Estado | + | − |', '|---|---|---|---|')
   for (const file of diff.files) {
     lines.push(`| \`${file.path}\` | ${STATUS_LABEL[file.status]}${file.binary ? ' (binario)' : ''} | ${file.additions} | ${file.deletions} |`)
+  }
+  const testFiles = diff.files.filter(file => isTestFile(file.path)).map(file => file.path)
+  lines.push('', '## Archivos de test cambiados', '')
+  if (testFiles.length === 0) {
+    lines.push('- (ninguno)')
+  } else {
+    for (const path of testFiles) lines.push(`- \`${path}\``)
   }
   lines.push('', '## Hilos de review existentes', '')
   if (threads.length === 0) {
@@ -111,8 +120,9 @@ Trabajas dentro de un worktree temporal en el commit head de la PR (solo lectura
 - \`files[]\` de una parada = otros archivos de la PR relacionados con esa parada que no muestras como extracto ("también en esta parada").
 - \`notes[]\`: notas breves del revisor, ancladas opcionalmente a \`path\` + \`side\` + \`line\` (la línea debe existir en un hunk de ese lado).
 - \`questions[]\`: preguntas concretas que el revisor debería hacerse o hacer al autor.
+- \`tests[]\` (opcional por parada): hunks de archivos de test **cambiados en esta PR** que ejercitan el código mostrado, con un caption de qué demuestran. Cada entrada lleva \`path\`, \`side\`, \`start\`, \`end\`, \`caption\` y \`forExcerpt\` (índice 0-based del extracto de la parada al que cubre; omítelo si aplica a toda la parada). Mismos límites que los extractos: dentro de un hunk, 3–25 líneas. No inventes tests ni incluyas archivos que no estén en el diff; si no hay tests, usa \`[]\`.
 - \`attention\`: solo si hay algo arriesgado, difícil de verificar o que requiere atención especial; texto corto; omítelo si no aplica.
-- No incluyas \`tests\`, \`flow\`, \`version\`, \`headSha\` ni \`generatedAt\`: los añade la herramienta.
+- No incluyas \`flow\`, \`version\`, \`headSha\` ni \`generatedAt\`: los añade la herramienta.
 - Escribe en español, con títulos y resúmenes concisos.
 - Entre 2 y 8 paradas (para PRs pequeñas, 1–3), ordenadas de lo más importante al comienzo: cambio central → cambios de apoyo → tests/config → limpieza.
 
@@ -136,6 +146,9 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin bloques de código markdown
       ],
       "questions": [
         "pregunta concreta para la review"
+      ],
+      "tests": [
+        { "path": "tests/foo.test.ts", "side": "new", "start": 1, "end": 10, "caption": "qué demuestra este test", "forExcerpt": 0 }
       ]
     }
   ]
@@ -153,6 +166,9 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin bloques de código markdown
 ## Archivos cambiados y rangos de línea válidos por hunk
 ${summarizeFileRanges(diff)}
 
+## Archivos de test cambiados en la PR
+${diff.files.filter(file => isTestFile(file.path)).map(file => `- ${file.path} (${STATUS_LABEL[file.status]}, +${file.additions} −${file.deletions})`).join('\n') || '(ninguno: usa "tests": [] en todas las paradas)'}
+
 Recuerda: responde solo con el JSON válido de la guía.`
 }
 
@@ -164,7 +180,7 @@ export function buildRepairPrompt(originalPrompt: string, errorMessage: string, 
 
 Motivo: ${errorMessage}
 
-Corrige el problema y responde de nuevo ÚNICAMENTE con el objeto JSON completo y válido de la guía (sin markdown ni texto adicional). Presta especial atención a que las rutas existan en el diff y a que los rangos \`start\`–\`end\` estén dentro de un hunk del lado indicado.
+Corrige el problema y responde de nuevo ÚNICAMENTE con el objeto JSON completo y válido de la guía (sin markdown ni texto adicional). Presta especial atención a que las rutas existan en el diff (también en \`tests[]\`, que solo puede citar tests cambiados en la PR) y a que los rangos \`start\`–\`end\` estén dentro de un hunk del lado indicado.
 
 Última salida recibida (recortada):
 <<<

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import GuideTour from '~/components/GuideTour.vue'
 import { guideSchema, type DiffFile } from '#shared/schema'
@@ -80,8 +80,13 @@ function mountTour(index = 0) {
   })
 }
 
+beforeEach(() => {
+  localStorage.removeItem('vereda:tour-show-tests')
+})
+
 afterEach(() => {
   document.querySelectorAll('input[data-test]').forEach(el => el.remove())
+  localStorage.removeItem('vereda:tour-show-tests')
 })
 
 describe('GuideTour', () => {
@@ -97,6 +102,7 @@ describe('GuideTour', () => {
     expect(text).toContain('Nota uno')
     expect(text).toContain('src/b.ts')
     expect(text).toContain('¿Pregunta uno?')
+    expect(text).toContain('Sin tests en esta PR para este bloque')
     expect(text).toContain('1 de 2 paradas visitadas')
     expect(wrapper.find('[aria-current="step"]').text()).toContain('Parada uno')
   })
@@ -122,6 +128,37 @@ describe('GuideTour', () => {
     const chip = wrapper.findAll('button').find(button => button.text().trim() === 'src/b.ts')
     await chip!.trigger('click')
     expect(wrapper.emitted('open-file')?.[1]).toEqual(['src/b.ts'])
+  })
+
+  it('muestra/oculta el panel de tests con el botón y con la tecla T', async () => {
+    const wrapper = await mountTour(0)
+    expect(wrapper.text()).toContain('Sin tests en esta PR para este bloque')
+    expect(wrapper.find('button[aria-pressed="true"]').exists()).toBe(true)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).not.toContain('Sin tests en esta PR para este bloque')
+    expect(wrapper.find('button[aria-pressed="false"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Tests ocultos')
+    expect(localStorage.getItem('vereda:tour-show-tests')).toBe('0')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'T' }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Sin tests en esta PR para este bloque')
+
+    const toggle = wrapper.findAll('button').find(button => button.attributes('aria-pressed') === 'true')
+    await toggle!.trigger('click')
+    expect(wrapper.text()).not.toContain('Sin tests en esta PR para este bloque')
+
+    // Con foco en un input, T no cambia la visibilidad
+    const input = document.createElement('input')
+    input.dataset.test = '1'
+    document.body.appendChild(input)
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).not.toContain('Sin tests en esta PR para este bloque')
+    wrapper.unmount()
   })
 
   it('navega con →/J y ←/K ignorando modificadores, inputs y diálogos', async () => {

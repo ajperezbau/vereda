@@ -27,7 +27,7 @@ async function commit(cwd: string, message: string) {
  */
 export async function createPrFixtureRepo(
   prNumber: number,
-  options: { seedCacheRepo?: string } = {}
+  options: { seedCacheRepo?: string, includeTest?: boolean } = {}
 ): Promise<FixtureRepo> {
   const root = await mkdtemp(join(tmpdir(), 'vereda-fixture-'))
   const src = join(root, 'src')
@@ -42,6 +42,13 @@ export async function createPrFixtureRepo(
   await git(['checkout', '-b', 'feature'], { cwd: src })
   await writeFile(join(src, 'README.md'), 'base\nchanged\n')
   await writeFile(join(src, 'new.ts'), 'export const x = 1\n')
+  if (options.includeTest) {
+    await mkdir(join(src, 'tests/unit'), { recursive: true })
+    await writeFile(
+      join(src, 'tests/unit/new.test.ts'),
+      'import { x } from \'../../new\'\nit(\'expone x\', () => {\n  expect(x).toBe(1)\n})\n'
+    )
+  }
   await git(['add', '.'], { cwd: src })
   await commit(src, 'feature')
   const headSha = (await git(['rev-parse', 'HEAD'], { cwd: src })).stdout.trim()

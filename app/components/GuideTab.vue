@@ -194,6 +194,9 @@ watch(() => store.progressLog.length, () => {
       :files="detail.diff.files"
       :index="store.stopIndex"
       :seen="store.seen"
+      :repo="detail.pr.repo"
+      :head-sha="detail.headSha"
+      :pr-number="detail.pr.number"
       @navigate="store.setStop"
       @open-file="emit('open-file', $event)"
     />

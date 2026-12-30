@@ -6,7 +6,7 @@ El plan de desarrollo completo está en [PLAN.md](./PLAN.md) (el documento lo ll
 
 ## Estado
 
-Fases 0, 1 y 2 completadas:
+Fases 0, 1, 2 y 2b completadas:
 
 - SPA Nuxt 4 (`ssr: false`) + Nuxt UI v4, Pinia y Nuxt Color Mode.
 - Sidebar con PRs pendientes de review (`gh search prs --review-requested=@me`) y apertura por URL o `owner/repo#n`.
@@ -15,6 +15,7 @@ Fases 0, 1 y 2 completadas:
 - API: `GET /api/prs` y `GET /api/pr/<n>?repo=owner/name` (metadatos de `gh`, hilos vía GraphQL, checks, commits y diff con `git`).
 - `git`: clon bare en caché (`--filter=blob:none`), fetch de `refs/pull/N/head`, `merge-base` y worktrees temporales con barrido de huérfanos al arrancar.
 - Pestaña Guía: *Escribir guía* con OpenCode (streaming SSE con fases/progreso, cancelable), tour por paradas con extractos del diff, avisos de atención, notas, "también en esta parada" y preguntas; rail de paradas con progreso; atajos `→`/`J` y `←`/`K`; estado de guía desactualizada por `headSha`; posición y paradas vistas persistidas en IndexedDB.
+- Tests de la PR junto al código (fase 2b): el agente asocia hunks de tests cambiados a cada extracto (`tests[]` con `forExcerpt`), con red de seguridad por heurísticos (imports, convención de nombres, misma carpeta/paquete) y etiqueta de origen; panel lateral colapsable con `T` (o botón), tarjeta por test con ruta, nombre del test, caption, diff y enlaces a Archivos/GitHub; aviso "Sin tests en esta PR para este bloque" cuando no hay.
 - OpenCode en **modo solo lectura**: `opencode run --format json --archived --standalone --agent vereda-readonly` con reglas `permissions` (denegar todo y permitir solo `read`/`glob`/`grep`/`list`; `.env` denegado) pasadas por `OPENCODE_CONFIG_CONTENT`, sin tocar modelo/proveedor del usuario.
 - Prompt y validación: `.pr-tour/{prompt.md,diff.patch,context.md}` en un worktree temporal, extracción de JSON, validación Zod y normalización contra el diff (rutas, rangos dentro de hunk, alias de renombrados), reintento único con `prompt.retry.md`.
 - `bin/vereda.mjs` con flags (`--port`, `--no-open`, `--agent`, `--model`, `--version`), comprobación de puerto, preflight y arranque de `.output`.
@@ -22,7 +23,7 @@ Fases 0, 1 y 2 completadas:
 - `shared/schema.ts` (Zod) con `Guide`, `Stop`, extractos, `tests[]`, `flow?`, diff, hilos, checks y detalle de PR.
 - Vitest (unit + API con `@nuxt/test-utils` + componente), Playwright y CI.
 
-La asociación de tests de la PR a cada parada (fase 2b) es lo siguiente.
+Lo siguiente es la fase 3 (vistos por bloque y sincronización con GitHub).
 
 ## Requisitos
 

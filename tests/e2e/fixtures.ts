@@ -10,9 +10,9 @@ export const mockPrList = [
     baseRefName: 'main',
     isDraft: false,
     reviewRequested: true,
-    additions: 3,
+    additions: 7,
     deletions: 1,
-    changedFiles: 2,
+    changedFiles: 3,
     updatedAt: '2026-12-29T18:42:00Z'
   },
   {
@@ -41,9 +41,9 @@ export const mockPrDetail: PrDetail = {
     baseRefName: 'main',
     isDraft: false,
     reviewRequested: false,
-    additions: 3,
+    additions: 7,
     deletions: 1,
-    changedFiles: 2,
+    changedFiles: 3,
     updatedAt: '2026-12-29T18:42:00Z',
     state: 'OPEN',
     url: 'https://github.com/acme/demo/pull/128',
@@ -53,9 +53,9 @@ export const mockPrDetail: PrDetail = {
   headSha: 'a'.repeat(40),
   baseSha: 'b'.repeat(40),
   diff: {
-    additions: 3,
+    additions: 7,
     deletions: 1,
-    changedFiles: 2,
+    changedFiles: 3,
     files: [
       {
         path: 'src/cache.ts',
@@ -98,6 +98,29 @@ export const mockPrDetail: PrDetail = {
           lines: [
             { type: 'add', content: 'export const x = 1', newLine: 1 },
             { type: 'add', content: 'export const y = 2', newLine: 2 }
+          ]
+        }]
+      },
+      {
+        path: 'tests/cache.test.ts',
+        oldPath: null,
+        newPath: 'tests/cache.test.ts',
+        status: 'added',
+        binary: false,
+        language: 'typescript',
+        additions: 4,
+        deletions: 0,
+        hunks: [{
+          header: '@@ -0,0 +1,4 @@',
+          oldStart: 0,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 4,
+          lines: [
+            { type: 'add', content: 'import { ttl } from \'../src/cache\'', newLine: 1 },
+            { type: 'add', content: 'it(\'usa un TTL de 60s\', () => {', newLine: 2 },
+            { type: 'add', content: '  expect(ttl).toBe(60000)', newLine: 3 },
+            { type: 'add', content: '})', newLine: 4 }
           ]
         }]
       }
@@ -161,7 +184,15 @@ export const mockGuide: Guide = {
         line: 2
       }],
       questions: ['¿60 segundos es un TTL razonable para todas las PRs?'],
-      tests: []
+      tests: [{
+        path: 'tests/cache.test.ts',
+        side: 'new',
+        start: 1,
+        end: 4,
+        caption: 'Comprueba que el TTL de la caché es de 60 s.',
+        forExcerpt: 0,
+        source: 'agent'
+      }]
     },
     {
       id: 'archivo-nuevo',
